@@ -11,9 +11,12 @@ import com.travelplanner.auth.entity.User;
 import com.travelplanner.auth.repository.UserRepository;
 import com.travelplanner.exception.ForbiddenException;
 import com.travelplanner.exception.ResourceNotFoundException;
+import com.travelplanner.geocoding.dto.GeocodingResult;
+import com.travelplanner.geocoding.service.GeocodingService;
 import com.travelplanner.trip.entity.Day;
 import com.travelplanner.trip.repository.DayRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ActivityServiceImpl implements ActivityService {
@@ -30,6 +34,7 @@ public class ActivityServiceImpl implements ActivityService {
     private final ActivityRepository activityRepository;
     private final DayRepository dayRepository;
     private final UserRepository userRepository;
+    private final GeocodingService geocodingService;
 
     @Override
     @Transactional
@@ -43,14 +48,29 @@ public class ActivityServiceImpl implements ActivityService {
         int nextSortOrder = existingActivities.isEmpty() ? 1 : 
                 existingActivities.get(existingActivities.size() - 1).getSortOrder() + 1;
 
+        Double latitude = request.getLatitude();
+        Double longitude = request.getLongitude();
+        
+        if (request.getLocation() != null && !request.getLocation().trim().isEmpty()) {
+            try {
+                GeocodingResult result = geocodingService.geocode(request.getLocation());
+                if (result != null) {
+                    latitude = result.getLatitude();
+                    longitude = result.getLongitude();
+                }
+            } catch (Exception e) {
+                log.warn("Failed to geocode location: {} during activity creation. Error: {}", request.getLocation(), e.getMessage());
+            }
+        }
+
         Activity activity = Activity.builder()
                 .day(day)
                 .title(request.getTitle())
                 .startTime(request.getStartTime())
                 .endTime(request.getEndTime())
                 .location(request.getLocation())
-                .latitude(request.getLatitude())
-                .longitude(request.getLongitude())
+                .latitude(latitude)
+                .longitude(longitude)
                 .notes(request.getNotes())
                 .category(request.getCategory())
                 .sortOrder(nextSortOrder)
@@ -72,9 +92,25 @@ public class ActivityServiceImpl implements ActivityService {
         activity.setTitle(request.getTitle());
         activity.setStartTime(request.getStartTime());
         activity.setEndTime(request.getEndTime());
+        
+        Double latitude = request.getLatitude();
+        Double longitude = request.getLongitude();
+        
+        if (request.getLocation() != null && !request.getLocation().equals(activity.getLocation())) {
+             try {
+                 GeocodingResult result = geocodingService.geocode(request.getLocation());
+                 if (result != null) {
+                     latitude = result.getLatitude();
+                     longitude = result.getLongitude();
+                 }
+             } catch (Exception e) {
+                 log.warn("Failed to geocode location: {} during activity update. Error: {}", request.getLocation(), e.getMessage());
+             }
+        }
+        
         activity.setLocation(request.getLocation());
-        activity.setLatitude(request.getLatitude());
-        activity.setLongitude(request.getLongitude());
+        activity.setLatitude(latitude);
+        activity.setLongitude(longitude);
         activity.setNotes(request.getNotes());
         activity.setCategory(request.getCategory());
 
